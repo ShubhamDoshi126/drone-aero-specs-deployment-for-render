@@ -1,0 +1,20 @@
+{
+  "name": "detroit-aero-specs-mock-api",
+  "version": "1.0.0",
+  "description": "Mock API servers for AeroPulse Backend and Edge APIs",
+  "scripts": {
+    "start": "node gateway.js",
+    "start:backend": "json-server --watch mock-data/backend-db.json --port 3001 --routes mock-data/routes.json",
+    "start:edge": "json-server --watch mock-data/edge-db.json --port 3002 --routes mock-data/routes.json",
+    "start:gateway": "node gateway.js"
+  },
+  "dependencies": {
+    "json-server": "^0.17.4",
+    "express": "^4.18.2",
+    "http-proxy-middleware": "^2.0.6",
+    "cors": "^2.8.5"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

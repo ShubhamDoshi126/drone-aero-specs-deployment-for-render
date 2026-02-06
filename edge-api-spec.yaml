@@ -1,0 +1,789 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AeroPulse Edge API",
+    "version": "0.2.0",
+    "description": "Onboard edge computer API for drone + payload introspection, model management, realtime detection control, job/mission lifecycle, reporting, compliance, and maintenance operations. Secured by JWT Bearer tokens. v2 adds edge plan application endpoint for multi-task execution."
+  },
+  "servers": [
+    { "url": "http://{edge_ip}:8080", "description": "Edge device (LAN/WiFi)", "variables": { "edge_ip": { "default": "192.168.1.10" } } },
+    { "url": "https://{edge_host}", "description": "Edge device (TLS)", "variables": { "edge_host": { "default": "edge.local" } } }
+  ],
+  "tags": [
+    { "name": "Specs", "description": "Drone/payload and edge capability introspection" },
+    { "name": "Models", "description": "Model discovery, upload, activation" },
+    { "name": "Detection", "description": "Realtime inference control" },
+    { "name": "Jobs", "description": "Mission/job lifecycle on the edge" },
+    { "name": "Reports", "description": "Site/job reports & retrieval" },
+    { "name": "Compliance", "description": "FAA/BlueUAS/NDAA/etc. compliance specs & attestations" },
+    { "name": "Maintenance", "description": "Archiving, cleanup, log export" },
+    { "name": "Health", "description": "Basic health/status endpoints" }
+  ],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "operationId": "edgeHealth",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HealthResponse" } } }
+          }
+        }
+      }
+    },
+    "/specs": {
+      "get": {
+        "tags": ["Specs"],
+        "summary": "Get drone + payload + edge specs",
+        "operationId": "getEdgeSpecs",
+        "responses": {
+          "200": {
+            "description": "Specs",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EdgeSpecs" } } }
+          }
+        }
+      }
+    },
+    "/payloads": {
+      "get": {
+        "tags": ["Specs"],
+        "summary": "List payloads (video/audio/sensors)",
+        "operationId": "listPayloads",
+        "responses": {
+          "200": {
+            "description": "Payload list",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/PayloadListResponse" } } }
+          }
+        }
+      }
+    },
+    "/models": {
+      "get": {
+        "tags": ["Models"],
+        "summary": "List available models on the edge",
+        "operationId": "listModels",
+        "responses": {
+          "200": {
+            "description": "Model list",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelListResponse" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Models"],
+        "summary": "Upload a model artifact and register it",
+        "operationId": "uploadModel",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": { "$ref": "#/components/schemas/ModelUploadRequest" }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Model registered",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelUploadResponse" } } }
+          },
+          "409": {
+            "description": "Model name/version already exists",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/models/{model_id}": {
+      "get": {
+        "tags": ["Models"],
+        "summary": "Get a model's metadata",
+        "operationId": "getModel",
+        "parameters": [{ "name": "model_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Model metadata",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelInfo" } } }
+          },
+          "404": {
+            "description": "Not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Models"],
+        "summary": "Delete a model artifact",
+        "operationId": "deleteModel",
+        "parameters": [{ "name": "model_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "204": { "description": "Deleted" },
+          "409": {
+            "description": "Model currently active/in-use",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/detection/start": {
+      "post": {
+        "tags": ["Detection"],
+        "summary": "Start realtime detection on selected payload streams",
+        "operationId": "startDetection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/DetectionStartRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Detection started",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DetectionStatus" } } }
+          },
+          "409": {
+            "description": "Detection already running or conflicting job state",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/detection/stop": {
+      "post": {
+        "tags": ["Detection"],
+        "summary": "Stop realtime detection",
+        "operationId": "stopDetection",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/DetectionStopRequest" } }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Detection stopped",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DetectionStatus" } } }
+          }
+        }
+      }
+    },
+    "/jobs": {
+      "post": {
+        "tags": ["Jobs"],
+        "summary": "Create a job (mission) on the edge",
+        "operationId": "createJob",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobCreateRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Job created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobResponse" } } }
+          },
+          "409": {
+            "description": "A job is already active (if single-active-job policy)",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Jobs"],
+        "summary": "List jobs on the edge (filterable)",
+        "operationId": "listJobs",
+        "parameters": [
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string", "enum": ["planned", "active", "stopped", "archived"] } },
+          { "name": "from", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Jobs",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobListResponse" } } }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}/stop": {
+      "post": {
+        "tags": ["Jobs"],
+        "summary": "Stop a job (mission)",
+        "operationId": "stopJob",
+        "parameters": [{ "name": "job_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobStopRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Job stopped",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/JobResponse" } } }
+          },
+          "404": {
+            "description": "Not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/jobs/{job_id}/edge-plan/apply": {
+      "post": {
+        "tags": ["Jobs", "Detection"],
+        "summary": "Apply edge task plan for a job (multiple tasks with model bindings)",
+        "description": "Applies a complete edge task execution plan to a job. This endpoint accepts multiple tasks and starts detection/inference for each task with the specified model bindings and parameters. The backend typically calls this endpoint once per asset, extracting the tasks from the mission's edge_task_plan for that specific asset.",
+        "operationId": "applyEdgePlan",
+        "parameters": [{ "name": "job_id", "in": "path", "required": true, "schema": { "type": "string" }, "description": "Job ID (must exist and be in 'active' status)" }],
+        "requestBody": {
+          "required": true,
+          "description": "Edge task plan containing one or more tasks to execute",
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EdgePlanApplyRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Edge plan applied",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/EdgePlanApplyResponse" } } }
+          },
+          "404": {
+            "description": "Job not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          },
+          "409": {
+            "description": "Conflicting job state or detection already running",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/detection/tasks/{task_id}": {
+      "get": {
+        "tags": ["Detection"],
+        "summary": "Get status of a specific detection task",
+        "operationId": "getTaskStatus",
+        "parameters": [{ "name": "task_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Task status",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/TaskStatus" } } }
+          },
+          "404": {
+            "description": "Task not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/reports/site": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Get site report(s) by date/time, job id, name, location",
+        "operationId": "getSiteReports",
+        "parameters": [
+          { "name": "job_id", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "job_name", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "from", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "lat", "in": "query", "required": false, "schema": { "type": "number" } },
+          { "name": "lon", "in": "query", "required": false, "schema": { "type": "number" } },
+          { "name": "radius_m", "in": "query", "required": false, "schema": { "type": "number" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Site reports",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SiteReportListResponse" } } }
+          }
+        }
+      }
+    },
+    "/compliance/specs": {
+      "get": {
+        "tags": ["Compliance"],
+        "summary": "Get compliance specs / posture (FAA, Blue UAS, NDAA, etc.)",
+        "operationId": "getComplianceSpecs",
+        "responses": {
+          "200": {
+            "description": "Compliance specs",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ComplianceSpecs" } } }
+          }
+        }
+      }
+    },
+    "/archive": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Archive job artifacts / detections / logs",
+        "operationId": "archiveArtifacts",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveRequest" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "Archive started",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveResponse" } } }
+          }
+        }
+      }
+    },
+    "/cleanup": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Cleanup old artifacts (storage mgmt)",
+        "operationId": "cleanupArtifacts",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CleanupRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Cleanup completed",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CleanupResponse" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] },
+          "time": { "type": "string", "format": "date-time" },
+          "edge_id": { "type": "string" },
+          "uptime_s": { "type": "number" }
+        },
+        "required": ["status", "time", "edge_id"]
+      },
+      "EdgeSpecs": {
+        "type": "object",
+        "properties": {
+          "edge_id": { "type": "string" },
+          "drone": { "$ref": "#/components/schemas/DroneSpec" },
+          "payloads": { "type": "array", "items": { "$ref": "#/components/schemas/PayloadSpec" } },
+          "compute": { "$ref": "#/components/schemas/ComputeSpec" },
+          "connectivity": { "$ref": "#/components/schemas/ConnectivitySpec" },
+          "capabilities": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["edge_id", "drone", "payloads", "compute"],
+        "example": {
+          "edge_id": "edge-dev-01",
+          "drone": { "manufacturer": "DJI", "model": "Matrice" },
+          "payloads": [{ "type": "video", "name": "Main Camera" }],
+          "compute": { "platform": "jetson", "cpu": "ARMv8", "ram_gb": 8 }
+        }
+      },
+      "DroneSpec": {
+        "type": "object",
+        "properties": {
+          "manufacturer": { "type": "string" },
+          "model": { "type": "string" },
+          "serial": { "type": "string" },
+          "firmware": { "type": "string" },
+          "type": { "type": "string", "enum": ["multirotor", "vtol_fixed_wing", "fixed_wing", "other"] }
+        },
+        "required": ["manufacturer", "model"]
+      },
+      "PayloadSpec": {
+        "type": "object",
+        "properties": {
+          "payload_id": { "type": "string" },
+          "type": { "type": "string", "enum": ["video", "audio", "thermal", "lidar", "multispectral", "gas_sensor", "magnetometer", "other"] },
+          "name": { "type": "string" },
+          "streams": { "type": "array", "items": { "$ref": "#/components/schemas/PayloadStream" } },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["payload_id", "type", "name"]
+      },
+      "PayloadStream": {
+        "type": "object",
+        "properties": {
+          "stream_id": { "type": "string" },
+          "protocol": { "type": "string", "enum": ["rtsp", "webrtc", "udp", "file", "other"] },
+          "resolution": { "type": "string" },
+          "fps": { "type": "number" }
+        },
+        "required": ["stream_id", "protocol"]
+      },
+      "ComputeSpec": {
+        "type": "object",
+        "properties": {
+          "platform": { "type": "string", "enum": ["jetson", "raspberry_pi", "x86", "other"] },
+          "cpu": { "type": "string" },
+          "gpu": { "type": "string" },
+          "ram_gb": { "type": "number" },
+          "storage_gb": { "type": "number" }
+        },
+        "required": ["platform"]
+      },
+      "ConnectivitySpec": {
+        "type": "object",
+        "properties": {
+          "interfaces": { "type": "array", "items": { "type": "string", "enum": ["wifi", "lte", "5g", "ethernet", "satcom", "other"] } },
+          "ip": { "type": "string" }
+        }
+      },
+      "PayloadListResponse": {
+        "type": "object",
+        "properties": { "payloads": { "type": "array", "items": { "$ref": "#/components/schemas/PayloadSpec" } } },
+        "required": ["payloads"]
+      },
+      "ModelInfo": {
+        "type": "object",
+        "properties": {
+          "model_id": { "type": "string" },
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "task": { "type": "string", "enum": ["detection", "segmentation", "classification", "tracking", "other"] },
+          "framework": { "type": "string", "enum": ["onnx", "tensorrt", "pytorch", "tensorflow", "other"] },
+          "input": { "$ref": "#/components/schemas/ModelInputSpec" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "created_at": { "type": "string", "format": "date-time" },
+          "sha256": { "type": "string" },
+          "size_bytes": { "type": "number" },
+          "is_active": { "type": "boolean" }
+        },
+        "required": ["model_id", "name", "version", "task", "framework"]
+      },
+      "ModelInputSpec": {
+        "type": "object",
+        "properties": {
+          "width": { "type": "number" },
+          "height": { "type": "number" },
+          "channels": { "type": "number" },
+          "color_space": { "type": "string", "enum": ["rgb", "bgr", "gray", "other"] }
+        }
+      },
+      "ModelListResponse": {
+        "type": "object",
+        "properties": { "models": { "type": "array", "items": { "$ref": "#/components/schemas/ModelInfo" } } },
+        "required": ["models"]
+      },
+      "ModelUploadRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "task": { "type": "string", "enum": ["detection", "segmentation", "classification", "tracking", "other"] },
+          "framework": { "type": "string", "enum": ["onnx", "tensorrt", "pytorch", "tensorflow", "other"] },
+          "artifact_url": { "type": "string", "description": "Pre-signed URL or backend URL the edge can download from." },
+          "artifact_base64": { "type": "string", "description": "Optional inline artifact (small models only)." },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "sha256": { "type": "string" },
+          "size_bytes": { "type": "number" }
+        },
+        "required": ["name", "version", "task", "framework"]
+      },
+      "ModelUploadResponse": {
+        "type": "object",
+        "properties": {
+          "model": { "$ref": "#/components/schemas/ModelInfo" },
+          "status": { "type": "string", "enum": ["registered", "download_started", "stored"] }
+        },
+        "required": ["model", "status"]
+      },
+      "DetectionStartRequest": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string", "description": "Associate detections with an active job. Optional if jobless detection allowed." },
+          "model_id": { "type": "string" },
+          "payload_streams": { "type": "array", "items": { "type": "string" }, "description": "List of stream_id(s) to run inference on." },
+          "params": {
+            "type": "object",
+            "properties": {
+              "conf_threshold": { "type": "number" },
+              "iou_threshold": { "type": "number" },
+              "max_fps": { "type": "number" },
+              "record_video": { "type": "boolean" },
+              "emit_events": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "required": ["model_id", "payload_streams"]
+      },
+      "DetectionStopRequest": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      },
+      "DetectionStatus": {
+        "type": "object",
+        "properties": {
+          "running": { "type": "boolean" },
+          "job_id": { "type": "string" },
+          "model_id": { "type": "string" },
+          "started_at": { "type": "string", "format": "date-time" },
+          "streams": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["running"]
+      },
+      "JobCreateRequest": {
+        "type": "object",
+        "properties": {
+          "job_name": { "type": "string" },
+          "external_job_id": { "type": "string", "description": "Backend/mission coordinator job id (optional)." },
+          "location": { "$ref": "#/components/schemas/GeoLocation" },
+          "planned_start": { "type": "string", "format": "date-time" },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["job_name", "location"]
+      },
+      "JobStopRequest": {
+        "type": "object",
+        "properties": {
+          "reason": { "type": "string" },
+          "stop_detection": { "type": "boolean", "default": true },
+          "archive_on_stop": { "type": "boolean", "default": false }
+        }
+      },
+      "JobResponse": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string" },
+          "job_name": { "type": "string" },
+          "status": { "type": "string", "enum": ["planned", "active", "stopped", "archived"] },
+          "location": { "$ref": "#/components/schemas/GeoLocation" },
+          "started_at": { "type": "string", "format": "date-time" },
+          "stopped_at": { "type": "string", "format": "date-time" },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["job_id", "job_name", "status", "location"],
+        "example": {
+          "job_id": "job-edge-101",
+          "job_name": "Field Scan A",
+          "status": "active",
+          "location": { "lat": 42.33, "lon": -83.04, "alt_m": 50, "address": "Farm Sector 1" },
+          "started_at": "2026-06-01T12:00:00Z"
+        }
+      },
+      "JobListResponse": {
+        "type": "object",
+        "properties": { "jobs": { "type": "array", "items": { "$ref": "#/components/schemas/JobResponse" } } },
+        "required": ["jobs"]
+      },
+      "GeoLocation": {
+        "type": "object",
+        "properties": {
+          "lat": { "type": "number" },
+          "lon": { "type": "number" },
+          "alt_m": { "type": "number" },
+          "address": { "type": "string" }
+        },
+        "required": ["lat", "lon"]
+      },
+      "SiteReport": {
+        "type": "object",
+        "properties": {
+          "report_id": { "type": "string" },
+          "job_id": { "type": "string" },
+          "job_name": { "type": "string" },
+          "location": { "$ref": "#/components/schemas/GeoLocation" },
+          "time_range": { "$ref": "#/components/schemas/TimeRange" },
+          "summary": { "type": "string" },
+          "artifacts": { "type": "array", "items": { "$ref": "#/components/schemas/ArtifactRef" } },
+          "metrics": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["report_id", "job_id", "time_range"]
+      },
+      "SiteReportListResponse": {
+        "type": "object",
+        "properties": { "reports": { "type": "array", "items": { "$ref": "#/components/schemas/SiteReport" } } },
+        "required": ["reports"]
+      },
+      "TimeRange": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" }
+        },
+        "required": ["from", "to"]
+      },
+      "ArtifactRef": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["video", "image", "json", "log", "pcap", "other"] },
+          "name": { "type": "string" },
+          "uri": { "type": "string" },
+          "sha256": { "type": "string" }
+        },
+        "required": ["type", "uri"]
+      },
+      "ComplianceSpecs": {
+        "type": "object",
+        "properties": {
+          "faa": {
+            "type": "object",
+            "properties": {
+              "part_107_ready": { "type": "boolean" },
+              "coa_supported": { "type": "boolean" },
+              "bvlos_supported": { "type": "boolean" },
+              "remote_id": { "type": "string", "enum": ["standard", "broadcast_module", "none", "unknown"] }
+            },
+            "additionalProperties": true
+          },
+          "blue_uas": {
+            "type": "object",
+            "properties": {
+              "ndaA_compliant": { "type": "boolean" },
+              "blue_uas_meets_requirements": { "type": "boolean" },
+              "listed_on_diu_blue_uas": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          },
+          "data_governance": {
+            "type": "object",
+            "properties": {
+              "at_rest_encryption": { "type": "boolean" },
+              "in_transit_tls": { "type": "boolean" },
+              "pii_handling": { "type": "string" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "required": ["faa", "blue_uas"]
+      },
+      "ArchiveRequest": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["job", "date_range", "all"] },
+          "job_id": { "type": "string" },
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" },
+          "include": { "type": "array", "items": { "type": "string", "enum": ["detections", "media", "logs", "reports", "models"] } },
+          "target": { "type": "string", "enum": ["local", "backend_push", "external_uri"] },
+          "target_uri": { "type": "string" }
+        },
+        "required": ["scope", "include", "target"]
+      },
+      "ArchiveResponse": {
+        "type": "object",
+        "properties": {
+          "archive_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["queued", "running", "completed", "failed"] },
+          "started_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["archive_id", "status"]
+      },
+      "CleanupRequest": {
+        "type": "object",
+        "properties": {
+          "older_than_days": { "type": "number" },
+          "max_disk_usage_pct": { "type": "number" },
+          "dry_run": { "type": "boolean", "default": true }
+        },
+        "required": ["older_than_days"]
+      },
+      "CleanupResponse": {
+        "type": "object",
+        "properties": {
+          "dry_run": { "type": "boolean" },
+          "deleted_bytes": { "type": "number" },
+          "deleted_items": { "type": "number" },
+          "notes": { "type": "array", "items": { "type": "string" } }
+        },
+        "required": ["dry_run", "deleted_bytes", "deleted_items"]
+      },
+      "EdgePlanApplyRequest": {
+        "type": "object",
+        "description": "Request to apply an edge task plan. Contains an array of tasks to execute on this edge device.",
+        "properties": {
+          "tasks": {
+            "type": "array",
+            "description": "Array of tasks to execute. Each task will start a detection/inference session with the specified model and parameters.",
+            "items": { "$ref": "#/components/schemas/EdgePlanTask" },
+            "minItems": 1
+          }
+        },
+        "required": ["tasks"]
+      },
+      "EdgePlanTask": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string", "description": "Unique identifier for this task within the job" },
+          "task_type": { 
+            "type": "string", 
+            "enum": ["object_detection", "classification", "tracking", "sensor_threshold", "other"],
+            "description": "Type of task to execute. Note: model_ref is required for object_detection, classification, and tracking tasks, but optional for sensor_threshold tasks."
+          },
+          "streams": { 
+            "type": "array", 
+            "items": { "type": "string" },
+            "description": "List of payload stream IDs to run this task on (e.g., 'rgb-front-rtsp', 'thermal-rtsp')"
+          },
+          "model_ref": {
+            "type": "object",
+            "description": "Model reference. Required for object_detection, classification, and tracking tasks. Optional for sensor_threshold tasks.",
+            "properties": {
+              "model_id": { "type": "string", "description": "Model ID (must exist on edge device)" },
+              "version": { "type": "string", "description": "Optional model version (uses latest if omitted)" }
+            },
+            "required": ["model_id"]
+          },
+          "params": {
+            "type": "object",
+            "description": "Task-specific parameters",
+            "properties": {
+              "conf_threshold": { "type": "number", "description": "Confidence threshold for detections (0.0-1.0)" },
+              "iou_threshold": { "type": "number", "description": "IoU threshold for NMS (0.0-1.0)" },
+              "emit_events": { "type": "boolean", "description": "Whether to emit detection events to backend" },
+              "max_fps": { "type": "number", "description": "Maximum frames per second to process" },
+              "record_video": { "type": "boolean", "description": "Whether to record video with detections overlaid" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "required": ["task_id", "task_type", "streams"]
+      },
+      "EdgePlanApplyResponse": {
+        "type": "object",
+        "properties": {
+          "job_id": { "type": "string" },
+          "tasks": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/EdgePlanTaskStatus" }
+          }
+        },
+        "required": ["job_id", "tasks"]
+      },
+      "EdgePlanTaskStatus": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["accepted", "running", "failed"] },
+          "detection_id": { "type": "string", "description": "Detection session ID if started" },
+          "error": { "type": "string", "description": "Error message if failed" }
+        },
+        "required": ["task_id", "status"]
+      },
+      "TaskStatus": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["accepted", "running", "stopped", "failed"] },
+          "model_id": { "type": "string" },
+          "streams": { "type": "array", "items": { "type": "string" } },
+          "started_at": { "type": "string", "format": "date-time" },
+          "stopped_at": { "type": "string", "format": "date-time" },
+          "error": { "type": "string" }
+        },
+        "required": ["task_id", "status"]
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" },
+          "details": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["error"]
+      }
+    }
+  }
+}

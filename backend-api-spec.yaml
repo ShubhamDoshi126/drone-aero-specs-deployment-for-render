@@ -1,0 +1,1086 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "AeroPulse Backend API",
+    "version": "0.2.0",
+    "description": "Backend API for mission orchestration across multiple edge devices, data ingestion, agentic dispatch control, reporting, compliance, and maintenance operations. Secured by JWT Bearer tokens. v2 adds fleet/asset management, edge task planning, and agent plan templates."
+  },
+  "servers": [
+    { "url": "https://api.aeropulse.ai" },
+    { "url": "https://{env}.api.aeropulse.ai", "variables": { "env": { "default": "dev" } } }
+  ],
+  "tags": [
+    { "name": "Missions", "description": "Mission creation & configuration (assets, edges, schedule, scope)" },
+    { "name": "Fleet", "description": "Fleet/asset management (drones, robots, payloads)" },
+    { "name": "Ingestion", "description": "Mission data ingestion from edge devices" },
+    { "name": "Dispatch", "description": "Start/stop agentic dispatch pipelines" },
+    { "name": "Agents", "description": "Agent catalog, status, and per-agent reports" },
+    { "name": "AgentPlans", "description": "Agent plan template management" },
+    { "name": "Models", "description": "Model registry and compatibility" },
+    { "name": "Reports", "description": "Dispatch/mission reporting and outputs" },
+    { "name": "Compliance", "description": "Compliance specs, attestations, evidence" },
+    { "name": "Maintenance", "description": "Archive, cleanup, retention" },
+    { "name": "Health", "description": "Service health endpoints" }
+  ],
+  "security": [{ "bearerAuth": [] }],
+  "paths": {
+    "/health": {
+      "get": {
+        "tags": ["Health"],
+        "summary": "Health check",
+        "operationId": "backendHealth",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/HealthResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions": {
+      "post": {
+        "tags": ["Missions"],
+        "summary": "Create mission (defines schedule, edges, auth, scope)",
+        "operationId": "createMission",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionCreateRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Mission created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionResponse" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Missions"],
+        "summary": "List missions (filterable)",
+        "operationId": "listMissions",
+        "parameters": [
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string", "enum": ["planned", "active", "stopped", "archived"] } },
+          { "name": "from", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } },
+          { "name": "to", "in": "query", "required": false, "schema": { "type": "string", "format": "date-time" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Missions",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionListResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}": {
+      "get": {
+        "tags": ["Missions"],
+        "summary": "Get mission details",
+        "operationId": "getMission",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Mission",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionResponse" } } }
+          },
+          "404": {
+            "description": "Not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Missions"],
+        "summary": "Update mission (edges, schedule, metadata)",
+        "operationId": "updateMission",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionUpdateRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}/edges": {
+      "post": {
+        "tags": ["Missions"],
+        "summary": "Register/attach edge devices to a mission (by IP/host and edge JWT)",
+        "operationId": "attachEdgesToMission",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionEdgeAttachRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Edges attached",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}/start": {
+      "post": {
+        "tags": ["Missions"],
+        "summary": "Start mission (sets state active; optionally triggers edge job creation)",
+        "operationId": "startMission",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionStartRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Mission started",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionResponse" } } }
+          },
+          "409": {
+            "description": "Conflicting mission state",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}/stop": {
+      "post": {
+        "tags": ["Missions"],
+        "summary": "Stop mission",
+        "operationId": "stopMission",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionStopRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Mission stopped",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}/dispatches": {
+      "post": {
+        "tags": ["Missions", "Dispatch"],
+        "summary": "Create dispatch from mission (convenience endpoint)",
+        "operationId": "createDispatchFromMission",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchFromMissionRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Dispatch created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchResponse" } } }
+          }
+        }
+      }
+    },
+    "/missions/{mission_id}/data": {
+      "post": {
+        "tags": ["Ingestion"],
+        "summary": "Send mission data from edge (events, detections, media refs, telemetry)",
+        "operationId": "ingestMissionData",
+        "parameters": [{ "name": "mission_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/MissionDataIngestRequest" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "Accepted",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/IngestResponse" } } }
+          }
+        }
+      }
+    },
+    "/dispatches": {
+      "post": {
+        "tags": ["Dispatch"],
+        "summary": "Create dispatch (agentic pipeline config) for a mission",
+        "operationId": "createDispatch",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchCreateRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Dispatch created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchResponse" } } }
+          }
+        }
+      },
+      "get": {
+        "tags": ["Dispatch"],
+        "summary": "List dispatches",
+        "operationId": "listDispatches",
+        "parameters": [
+          { "name": "mission_id", "in": "query", "required": false, "schema": { "type": "string" } },
+          { "name": "status", "in": "query", "required": false, "schema": { "type": "string", "enum": ["created", "running", "stopped", "failed", "completed"] } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Dispatches",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchListResponse" } } }
+          }
+        }
+      }
+    },
+    "/dispatches/{dispatch_id}/start": {
+      "post": {
+        "tags": ["Dispatch"],
+        "summary": "Start dispatch (runs configured agents/workflows)",
+        "operationId": "startDispatch",
+        "parameters": [{ "name": "dispatch_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchStartRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Dispatch started",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchResponse" } } }
+          },
+          "409": {
+            "description": "Already running / conflicting state",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/dispatches/{dispatch_id}/stop": {
+      "post": {
+        "tags": ["Dispatch"],
+        "summary": "Stop dispatch",
+        "operationId": "stopDispatch",
+        "parameters": [{ "name": "dispatch_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": false,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchStopRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Dispatch stopped",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchResponse" } } }
+          }
+        }
+      }
+    },
+    "/fleet/assets": {
+      "get": {
+        "tags": ["Fleet"],
+        "summary": "List all assets (drones/robots) in the tenant's fleet",
+        "operationId": "listAssets",
+        "parameters": [
+          { "name": "online", "in": "query", "required": false, "schema": { "type": "boolean" } },
+          { "name": "payload_type", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Assets",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AssetListResponse" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["Fleet"],
+        "summary": "Register a new asset (admin-only)",
+        "operationId": "registerAsset",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AssetRegisterRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Asset registered",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } } }
+          }
+        }
+      }
+    },
+    "/fleet/assets/{asset_id}": {
+      "get": {
+        "tags": ["Fleet"],
+        "summary": "Get asset details",
+        "operationId": "getAsset",
+        "parameters": [{ "name": "asset_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Asset",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Asset" } } }
+          },
+          "404": {
+            "description": "Not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      }
+    },
+    "/model-registry": {
+      "get": {
+        "tags": ["Models"],
+        "summary": "List approved models available for missions",
+        "operationId": "listModelRegistry",
+        "parameters": [
+          { "name": "task", "in": "query", "required": false, "schema": { "type": "string", "enum": ["detection", "segmentation", "classification", "tracking", "other"] } },
+          { "name": "compatible_payload_type", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Models",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ModelRegistryResponse" } } }
+          }
+        }
+      }
+    },
+    "/agent-plan-templates": {
+      "get": {
+        "tags": ["AgentPlans"],
+        "summary": "List agent plan templates",
+        "operationId": "listAgentPlanTemplates",
+        "parameters": [
+          { "name": "mission_type", "in": "query", "required": false, "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": {
+            "description": "Agent plan templates",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentPlanTemplateListResponse" } } }
+          }
+        }
+      },
+      "post": {
+        "tags": ["AgentPlans"],
+        "summary": "Create agent plan template (admin-only)",
+        "operationId": "createAgentPlanTemplate",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentPlanTemplateCreateRequest" } } }
+        },
+        "responses": {
+          "201": {
+            "description": "Template created",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentPlanTemplate" } } }
+          }
+        }
+      }
+    },
+    "/agent-plan-templates/{template_id}": {
+      "get": {
+        "tags": ["AgentPlans"],
+        "summary": "Get agent plan template",
+        "operationId": "getAgentPlanTemplate",
+        "parameters": [{ "name": "template_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Template",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentPlanTemplate" } } }
+          },
+          "404": {
+            "description": "Not found",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ErrorResponse" } } }
+          }
+        }
+      },
+      "patch": {
+        "tags": ["AgentPlans"],
+        "summary": "Update agent plan template (admin-only)",
+        "operationId": "updateAgentPlanTemplate",
+        "parameters": [{ "name": "template_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentPlanTemplateUpdateRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Template updated",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentPlanTemplate" } } }
+          }
+        }
+      }
+    },
+    "/agents": {
+      "get": {
+        "tags": ["Agents"],
+        "summary": "List available agent types / configurations",
+        "operationId": "listAgents",
+        "responses": {
+          "200": {
+            "description": "Agents",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentListResponse" } } }
+          }
+        }
+      }
+    },
+    "/dispatches/{dispatch_id}/agents": {
+      "get": {
+        "tags": ["Agents"],
+        "summary": "Get agent instances for a dispatch",
+        "operationId": "getDispatchAgents",
+        "parameters": [{ "name": "dispatch_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Agent instances",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentInstanceListResponse" } } }
+          }
+        }
+      }
+    },
+    "/dispatches/{dispatch_id}/report": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Get dispatch report (overall pipeline summary)",
+        "operationId": "getDispatchReport",
+        "parameters": [{ "name": "dispatch_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Dispatch report",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/DispatchReport" } } }
+          }
+        }
+      }
+    },
+    "/agents/{agent_instance_id}/report": {
+      "get": {
+        "tags": ["Reports"],
+        "summary": "Get report for a specific agent instance",
+        "operationId": "getAgentReport",
+        "parameters": [{ "name": "agent_instance_id", "in": "path", "required": true, "schema": { "type": "string" } }],
+        "responses": {
+          "200": {
+            "description": "Agent report",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AgentReport" } } }
+          }
+        }
+      }
+    },
+    "/compliance/specs": {
+      "get": {
+        "tags": ["Compliance"],
+        "summary": "Get backend compliance specs (data governance, retention, audit)",
+        "operationId": "getBackendComplianceSpecs",
+        "responses": {
+          "200": {
+            "description": "Compliance specs",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ComplianceSpecs" } } }
+          }
+        }
+      }
+    },
+    "/archive": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Archive mission/dispatch artifacts",
+        "operationId": "archiveBackendArtifacts",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveRequest" } } }
+        },
+        "responses": {
+          "202": {
+            "description": "Archive started",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/ArchiveResponse" } } }
+          }
+        }
+      }
+    },
+    "/cleanup": {
+      "post": {
+        "tags": ["Maintenance"],
+        "summary": "Cleanup old data (retention enforcement)",
+        "operationId": "cleanupBackendArtifacts",
+        "requestBody": {
+          "required": true,
+          "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CleanupRequest" } } }
+        },
+        "responses": {
+          "200": {
+            "description": "Cleanup done",
+            "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CleanupResponse" } } }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": { "type": "http", "scheme": "bearer", "bearerFormat": "JWT" }
+    },
+    "schemas": {
+      "HealthResponse": {
+        "type": "object",
+        "properties": {
+          "status": { "type": "string", "enum": ["ok"] },
+          "time": { "type": "string", "format": "date-time" },
+          "service": { "type": "string" }
+        },
+        "required": ["status", "time", "service"]
+      },
+      "GeoLocation": {
+        "type": "object",
+        "properties": {
+          "lat": { "type": "number", "example": 42.3314 },
+          "lon": { "type": "number", "example": -83.0458 },
+          "alt_m": { "type": "number", "example": 150.5 },
+          "address": { "type": "string", "example": "123 Farm Lane, Detroit, MI" }
+        },
+        "required": ["lat", "lon"]
+      },
+      "TimeRange": {
+        "type": "object",
+        "properties": {
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" }
+        },
+        "required": ["from", "to"]
+      },
+      "EdgeRef": {
+        "type": "object",
+        "properties": {
+          "edge_id": { "type": "string" },
+          "host": { "type": "string", "description": "IP or hostname for the edge device" },
+          "edge_api_base": { "type": "string", "description": "Optional explicit base URL for edge API (e.g., https://edge.local:8443)" },
+          "edge_jwt": { "type": "string", "description": "JWT the backend will use to call edge API (store encrypted)." }
+        },
+        "required": ["host"]
+      },
+      "MissionCreateRequest": {
+        "type": "object",
+        "properties": {
+          "mission_name": { "type": "string" },
+          "location": { "$ref": "#/components/schemas/GeoLocation" },
+          "time_range": { "$ref": "#/components/schemas/TimeRange" },
+          "assets": { "type": "array", "items": { "$ref": "#/components/schemas/MissionAsset" }, "description": "Assigned drones/robots from fleet" },
+          "edge_task_plan": { "type": "array", "items": { "$ref": "#/components/schemas/EdgeTaskPlan" }, "description": "Per-asset edge task execution plan" },
+          "model_policy": { "$ref": "#/components/schemas/ModelPolicy" },
+          "reporting_expectations": { "$ref": "#/components/schemas/ReportingExpectations" },
+          "agent_plan_template_id": { "type": "string", "description": "Reference to agent plan template for backend processing" },
+          "edges": { "type": "array", "items": { "$ref": "#/components/schemas/EdgeRef" }, "description": "Legacy edge attachment (deprecated, use assets instead)" },
+          "policy": {
+            "type": "object",
+            "properties": {
+              "single_active_dispatch": { "type": "boolean", "default": true },
+              "data_retention_days": { "type": "number", "default": 90 },
+              "allow_media_upload": { "type": "boolean", "default": false }
+            },
+            "additionalProperties": true
+          },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["mission_name", "location", "time_range"]
+      },
+      "MissionUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "mission_name": { "type": "string" },
+          "location": { "$ref": "#/components/schemas/GeoLocation" },
+          "time_range": { "$ref": "#/components/schemas/TimeRange" },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "additionalProperties": false
+      },
+      "MissionResponse": {
+        "type": "object",
+        "properties": {
+          "mission_id": { "type": "string" },
+          "mission_name": { "type": "string" },
+          "status": { "type": "string", "enum": ["planned", "active", "stopped", "archived"] },
+          "location": { "$ref": "#/components/schemas/GeoLocation" },
+          "time_range": { "$ref": "#/components/schemas/TimeRange" },
+          "assets": { "type": "array", "items": { "$ref": "#/components/schemas/MissionAsset" } },
+          "edge_task_plan": { "type": "array", "items": { "$ref": "#/components/schemas/EdgeTaskPlan" } },
+          "agent_plan_template_id": { "type": "string" },
+          "edges": { "type": "array", "items": { "$ref": "#/components/schemas/EdgeRef" } },
+          "created_at": { "type": "string", "format": "date-time" },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["mission_id", "mission_name", "status", "location", "time_range", "created_at"],
+        "example": {
+          "mission_id": "mission-alpha-001",
+          "mission_name": "Cornfield Survey",
+          "status": "planned",
+          "location": { "lat": 42.1, "lon": -83.2, "address": "North Field" },
+          "time_range": { "from": "2026-06-01T10:00:00Z", "to": "2026-06-01T14:00:00Z" },
+          "assets": [],
+          "created_at": "2026-06-01T08:00:00Z"
+        }
+      },
+      "MissionListResponse": {
+        "type": "object",
+        "properties": { "missions": { "type": "array", "items": { "$ref": "#/components/schemas/MissionResponse" } } },
+        "required": ["missions"]
+      },
+      "MissionEdgeAttachRequest": {
+        "type": "object",
+        "properties": { "edges": { "type": "array", "items": { "$ref": "#/components/schemas/EdgeRef" } } },
+        "required": ["edges"]
+      },
+      "MissionStartRequest": {
+        "type": "object",
+        "properties": {
+          "create_edge_jobs": { "type": "boolean", "default": true },
+          "edge_job_name": { "type": "string" }
+        }
+      },
+      "MissionStopRequest": {
+        "type": "object",
+        "properties": {
+          "stop_edge_jobs": { "type": "boolean", "default": true },
+          "stop_dispatches": { "type": "boolean", "default": true },
+          "reason": { "type": "string" }
+        }
+      },
+      "MissionDataIngestRequest": {
+        "type": "object",
+        "properties": {
+          "edge_id": { "type": "string" },
+          "job_id": { "type": "string" },
+          "timestamp": { "type": "string", "format": "date-time" },
+          "telemetry": { "type": "object", "additionalProperties": true },
+          "detections": { "type": "array", "items": { "$ref": "#/components/schemas/DetectionEvent" } },
+          "artifacts": { "type": "array", "items": { "$ref": "#/components/schemas/ArtifactRef" } },
+          "raw": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["timestamp"]
+      },
+      "DetectionEvent": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["object_detection", "anomaly", "classification", "tracking", "other"] },
+          "stream_id": { "type": "string" },
+          "labels": { "type": "array", "items": { "type": "string" } },
+          "confidence": { "type": "number" },
+          "bbox": {
+            "type": "object",
+            "properties": { "x": { "type": "number" }, "y": { "type": "number" }, "w": { "type": "number" }, "h": { "type": "number" } },
+            "required": ["x", "y", "w", "h"]
+          },
+          "geo": { "$ref": "#/components/schemas/GeoLocation" },
+          "extra": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["type", "confidence"]
+      },
+      "ArtifactRef": {
+        "type": "object",
+        "properties": {
+          "type": { "type": "string", "enum": ["video", "image", "json", "log", "pcap", "other"] },
+          "name": { "type": "string" },
+          "uri": { "type": "string", "description": "S3/Blob URI or edge URI the backend can fetch from." },
+          "sha256": { "type": "string" }
+        },
+        "required": ["type", "uri"]
+      },
+      "IngestResponse": {
+        "type": "object",
+        "properties": {
+          "ingest_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["accepted"] }
+        },
+        "required": ["ingest_id", "status"]
+      },
+      "DispatchCreateRequest": {
+        "type": "object",
+        "properties": {
+          "mission_id": { "type": "string" },
+          "dispatch_name": { "type": "string" },
+          "agent_plan": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AgentPlanItem" },
+            "description": "Ordered or DAG-like list of agents with params. Can be omitted if agent_plan_template_id is provided."
+          },
+          "agent_plan_template_id": { "type": "string", "description": "Reference to agent plan template (alternative to providing agent_plan directly)" },
+          "run_immediately": { "type": "boolean", "default": false, "description": "Start dispatch immediately after creation" },
+          "inputs": {
+            "type": "object",
+            "properties": {
+              "use_latest_mission_data": { "type": "boolean", "default": true },
+              "artifact_filters": { "type": "array", "items": { "type": "string" } }
+            },
+            "additionalProperties": true
+          },
+          "metadata": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["mission_id", "dispatch_name"]
+      },
+      "DispatchFromMissionRequest": {
+        "type": "object",
+        "properties": {
+          "dispatch_name": { "type": "string" },
+          "agent_plan_template_id": { "type": "string", "description": "Override mission's default agent plan template" },
+          "agent_plan": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AgentPlanItem" },
+            "description": "Custom agent plan (overrides template if provided)"
+          },
+          "run_immediately": { "type": "boolean", "default": false }
+        },
+        "required": ["dispatch_name"]
+      },
+      "AgentPlanItem": {
+        "type": "object",
+        "properties": {
+          "agent_type": { "type": "string", "description": "e.g., site-report-agent, gis-export-agent, compliance-agent, summarizer-agent" },
+          "config": { "type": "object", "additionalProperties": true },
+          "depends_on": { "type": "array", "items": { "type": "string" }, "description": "Optional dependency agent_type(s) or step ids" }
+        },
+        "required": ["agent_type"]
+      },
+      "DispatchResponse": {
+        "type": "object",
+        "properties": {
+          "dispatch_id": { "type": "string" },
+          "mission_id": { "type": "string" },
+          "dispatch_name": { "type": "string" },
+          "status": { "type": "string", "enum": ["created", "running", "stopped", "failed", "completed"] },
+          "created_at": { "type": "string", "format": "date-time" },
+          "started_at": { "type": "string", "format": "date-time" },
+          "stopped_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["dispatch_id", "mission_id", "dispatch_name", "status", "created_at"]
+      },
+      "DispatchListResponse": {
+        "type": "object",
+        "properties": { "dispatches": { "type": "array", "items": { "$ref": "#/components/schemas/DispatchResponse" } } },
+        "required": ["dispatches"]
+      },
+      "DispatchStartRequest": {
+        "type": "object",
+        "properties": {
+          "run_mode": { "type": "string", "enum": ["sync", "async"], "default": "async" },
+          "priority": { "type": "string", "enum": ["low", "normal", "high"], "default": "normal" }
+        }
+      },
+      "DispatchStopRequest": {
+        "type": "object",
+        "properties": {
+          "reason": { "type": "string" },
+          "cancel_inflight_tasks": { "type": "boolean", "default": true }
+        }
+      },
+      "AgentInfo": {
+        "type": "object",
+        "properties": {
+          "agent_type": { "type": "string" },
+          "description": { "type": "string" },
+          "capabilities": { "type": "array", "items": { "type": "string" } },
+          "default_config": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["agent_type"]
+      },
+      "AgentListResponse": {
+        "type": "object",
+        "properties": { "agents": { "type": "array", "items": { "$ref": "#/components/schemas/AgentInfo" } } },
+        "required": ["agents"]
+      },
+      "AgentInstance": {
+        "type": "object",
+        "properties": {
+          "agent_instance_id": { "type": "string" },
+          "dispatch_id": { "type": "string" },
+          "agent_type": { "type": "string" },
+          "status": { "type": "string", "enum": ["queued", "running", "succeeded", "failed", "canceled"] },
+          "started_at": { "type": "string", "format": "date-time" },
+          "ended_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["agent_instance_id", "dispatch_id", "agent_type", "status"]
+      },
+      "AgentInstanceListResponse": {
+        "type": "object",
+        "properties": { "agent_instances": { "type": "array", "items": { "$ref": "#/components/schemas/AgentInstance" } } },
+        "required": ["agent_instances"]
+      },
+      "DispatchReport": {
+        "type": "object",
+        "properties": {
+          "dispatch_id": { "type": "string" },
+          "mission_id": { "type": "string" },
+          "summary": { "type": "string" },
+          "outputs": { "type": "array", "items": { "$ref": "#/components/schemas/ArtifactRef" } },
+          "agent_instances": { "type": "array", "items": { "$ref": "#/components/schemas/AgentInstance" } },
+          "metrics": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["dispatch_id", "mission_id"]
+      },
+      "AgentReport": {
+        "type": "object",
+        "properties": {
+          "agent_instance_id": { "type": "string" },
+          "agent_type": { "type": "string" },
+          "status": { "type": "string" },
+          "summary": { "type": "string" },
+          "outputs": { "type": "array", "items": { "$ref": "#/components/schemas/ArtifactRef" } },
+          "logs": { "type": "array", "items": { "type": "string" } },
+          "metrics": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["agent_instance_id", "agent_type", "status"]
+      },
+      "ComplianceSpecs": {
+        "type": "object",
+        "properties": {
+          "security": {
+            "type": "object",
+            "properties": {
+              "jwt_required": { "type": "boolean" },
+              "tls_required": { "type": "boolean" },
+              "audit_logging": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          },
+          "retention": {
+            "type": "object",
+            "properties": {
+              "default_days": { "type": "number" },
+              "legal_hold_supported": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          },
+          "faa_blue_uas": {
+            "type": "object",
+            "properties": {
+              "stores_edge_attestations": { "type": "boolean" },
+              "supports_evidence_bundle": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        }
+      },
+      "ArchiveRequest": {
+        "type": "object",
+        "properties": {
+          "scope": { "type": "string", "enum": ["mission", "dispatch", "date_range", "all"] },
+          "mission_id": { "type": "string" },
+          "dispatch_id": { "type": "string" },
+          "from": { "type": "string", "format": "date-time" },
+          "to": { "type": "string", "format": "date-time" },
+          "include": { "type": "array", "items": { "type": "string", "enum": ["detections", "media", "logs", "reports", "agent_outputs"] } },
+          "target": { "type": "string", "enum": ["blob_storage", "external_uri"] },
+          "target_uri": { "type": "string" }
+        },
+        "required": ["scope", "include", "target"]
+      },
+      "ArchiveResponse": {
+        "type": "object",
+        "properties": {
+          "archive_id": { "type": "string" },
+          "status": { "type": "string", "enum": ["queued", "running", "completed", "failed"] }
+        },
+        "required": ["archive_id", "status"]
+      },
+      "CleanupRequest": {
+        "type": "object",
+        "properties": {
+          "older_than_days": { "type": "number" },
+          "dry_run": { "type": "boolean", "default": true }
+        },
+        "required": ["older_than_days"]
+      },
+      "CleanupResponse": {
+        "type": "object",
+        "properties": {
+          "dry_run": { "type": "boolean" },
+          "deleted_bytes": { "type": "number" },
+          "deleted_items": { "type": "number" }
+        },
+        "required": ["dry_run", "deleted_bytes", "deleted_items"]
+      },
+      "MissionAsset": {
+        "type": "object",
+        "properties": {
+          "asset_id": { "type": "string" },
+          "edge_host": { "type": "string", "description": "IP or hostname for the edge device" },
+          "role": { "type": "string", "description": "Role description (e.g., visual_overwatch, hazard_detection)" },
+          "required_payload_types": { "type": "array", "items": { "type": "string" }, "description": "Required payload types (e.g., video, thermal, gas_sensor)" },
+          "streams": { "type": "array", "items": { "type": "string" }, "description": "Payload stream IDs to use" }
+        },
+        "required": ["asset_id", "edge_host"]
+      },
+      "EdgeTaskPlan": {
+        "type": "object",
+        "properties": {
+          "asset_id": { "type": "string" },
+          "tasks": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/EdgeTask" }
+          }
+        },
+        "required": ["asset_id", "tasks"]
+      },
+      "EdgeTask": {
+        "type": "object",
+        "properties": {
+          "task_id": { "type": "string" },
+          "task_type": { "type": "string", "enum": ["object_detection", "classification", "tracking", "sensor_threshold", "other"] },
+          "streams": { "type": "array", "items": { "type": "string" } },
+          "model_ref": { "$ref": "#/components/schemas/ModelRef" },
+          "params": {
+            "type": "object",
+            "properties": {
+              "conf_threshold": { "type": "number" },
+              "iou_threshold": { "type": "number" },
+              "emit_events": { "type": "boolean" },
+              "max_fps": { "type": "number" },
+              "record_video": { "type": "boolean" }
+            },
+            "additionalProperties": true
+          }
+        },
+        "required": ["task_id", "task_type", "streams"]
+      },
+      "ModelRef": {
+        "type": "object",
+        "properties": {
+          "model_id": { "type": "string" },
+          "version": { "type": "string" }
+        },
+        "required": ["model_id"]
+      },
+      "ModelPolicy": {
+        "type": "object",
+        "properties": {
+          "allowed_sources": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["platform_registry", "approved_by_admin", "tenant_uploaded"] }
+          },
+          "require_model_hash": { "type": "boolean" },
+          "max_model_size_mb": { "type": "number" }
+        }
+      },
+      "ReportingExpectations": {
+        "type": "object",
+        "properties": {
+          "site_report_type": { "type": "string", "description": "Type of site report (e.g., first_responder, infrastructure, environmental)" },
+          "include": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["photos", "maps", "metrics", "detections_summary", "videos", "logs"] }
+          }
+        }
+      },
+      "Asset": {
+        "type": "object",
+        "properties": {
+          "asset_id": { "type": "string", "example": "asset-drone-01" },
+          "name": { "type": "string", "example": "Eagle Eye 1" },
+          "type": { "type": "string", "enum": ["drone", "robot", "other"], "example": "drone" },
+          "edge_host": { "type": "string", "example": "192.168.1.50" },
+          "edge_id": { "type": "string", "example": "edge-dev-01" },
+          "online": { "type": "boolean", "example": true },
+          "payload_types": { "type": "array", "items": { "type": "string" }, "example": ["video", "thermal"] },
+          "specs": {
+            "type": "object",
+            "properties": {
+              "drone": { "type": "object", "additionalProperties": true },
+              "payloads": { "type": "array", "items": { "type": "object", "additionalProperties": true } },
+              "compute": { "type": "object", "additionalProperties": true }
+            },
+            "example": {
+              "drone": { "manufacturer": "DJI", "model": "Matrice 300" },
+              "payloads": [],
+              "compute": { "platform": "jetson" }
+            }
+          },
+          "registered_at": { "type": "string", "format": "date-time" }
+        },
+        "required": ["asset_id", "name", "type", "edge_host"]
+      },
+      "AssetListResponse": {
+        "type": "object",
+        "properties": { "assets": { "type": "array", "items": { "$ref": "#/components/schemas/Asset" } } },
+        "required": ["assets"]
+      },
+      "AssetRegisterRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "type": { "type": "string", "enum": ["drone", "robot", "other"] },
+          "edge_host": { "type": "string" },
+          "edge_jwt": { "type": "string", "description": "JWT for edge API access" }
+        },
+        "required": ["name", "type", "edge_host", "edge_jwt"]
+      },
+      "ModelRegistryResponse": {
+        "type": "object",
+        "properties": {
+          "models": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "model_id": { "type": "string" },
+                "name": { "type": "string" },
+                "version": { "type": "string" },
+                "task": { "type": "string", "enum": ["detection", "segmentation", "classification", "tracking", "other"] },
+                "compatible_payload_types": { "type": "array", "items": { "type": "string" } },
+                "description": { "type": "string" }
+              },
+              "required": ["model_id", "name", "version", "task"]
+            }
+          }
+        },
+        "required": ["models"]
+      },
+      "AgentPlanTemplate": {
+        "type": "object",
+        "properties": {
+          "template_id": { "type": "string" },
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "description": { "type": "string" },
+          "mission_types": { "type": "array", "items": { "type": "string" } },
+          "agent_plan": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AgentPlanItem" }
+          },
+          "created_at": { "type": "string", "format": "date-time" },
+          "updated_at": { "type": "string", "format": "date-time" },
+          "created_by": { "type": "string" }
+        },
+        "required": ["template_id", "name", "version", "agent_plan", "created_at"]
+      },
+      "AgentPlanTemplateListResponse": {
+        "type": "object",
+        "properties": { "templates": { "type": "array", "items": { "$ref": "#/components/schemas/AgentPlanTemplate" } } },
+        "required": ["templates"]
+      },
+      "AgentPlanTemplateCreateRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "description": { "type": "string" },
+          "mission_types": { "type": "array", "items": { "type": "string" } },
+          "agent_plan": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AgentPlanItem" }
+          }
+        },
+        "required": ["name", "version", "agent_plan"]
+      },
+      "AgentPlanTemplateUpdateRequest": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string" },
+          "version": { "type": "string" },
+          "description": { "type": "string" },
+          "mission_types": { "type": "array", "items": { "type": "string" } },
+          "agent_plan": {
+            "type": "array",
+            "items": { "$ref": "#/components/schemas/AgentPlanItem" }
+          }
+        },
+        "additionalProperties": false
+      },
+      "ErrorResponse": {
+        "type": "object",
+        "properties": {
+          "error": { "type": "string" },
+          "code": { "type": "string" },
+          "details": { "type": "object", "additionalProperties": true }
+        },
+        "required": ["error"]
+      }
+    }
+  }
+}

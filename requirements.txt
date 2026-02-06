@@ -1,0 +1,12 @@
+# Requirements for serving and working with API specifications
+
+# OpenAPI/Swagger validation and tools
+openapi-spec-validator==0.7.1
+swagger-spec-validator==3.0.3
+
+# JSON/YAML handling (if needed for scripts)
+pyyaml==6.0.1
+jsonschema==4.20.0
+
+# Markdown rendering for README
+markdown==3.5.1
