@@ -10,6 +10,11 @@ app.use((req, res, next) => {
     next();
 });
 
+// Health check endpoint
+app.get('/health', (req, res) => {
+    res.status(200).json({ status: 'OK' });
+});
+
 // Proxy for Backend API
 // Requests to /backend/missions -> http://127.0.0.1:4010/missions
 app.use('/backend', createProxyMiddleware({
